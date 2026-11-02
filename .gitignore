@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+
+# Local scratch material; never publish exported conversations.
+work/
+.env
+.env.*
+!.env.example
