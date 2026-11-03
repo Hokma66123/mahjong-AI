@@ -16,6 +16,10 @@ python -m unittest discover -s tests -v
 
 依赖只有 NumPy；需要 Python >= 3.10。也可在独立环境里 `python -m pip install -e .` 安装。超算上现有的 mahjax Python 3.11 环境已包含 NumPy。
 
+## 单局收益对账
+
+新增独立单局净得点适配与审核器，详见 [使用与超算验证说明](docs/KYOKU_AUDIT.md)。本地单元测试通过；真实 MahJax 集成测试待在分配的计算资源上执行。
+
 ## 数据契约：一次记录 = 一次真实环境行动
 
 采用 time-major 数组：T 是采样步数，B 是桌数，P 是玩家数（通常为 4）。
