@@ -17,12 +17,14 @@ class JaxAdvantageResult(NamedTuple):
 
 def decision_gae_jax(players, values, rewards, terminated, bootstrap_values, *,
                      gamma=1.0, gae_lambda=0.95, truncated=None,
-                     truncation_values=None):
+                     truncation_values=None, valid_steps=None):
     """Reverse scan over (T,B) decisions with per-table, per-seat carry.
 
     gamma: per environment action; lambda: per same-seat decision interval.
     If truncated is provided, truncation_values MUST also be provided (even
     when flags happen to be false), so the function has a static JIT contract.
+    valid_steps=False skips carry/time and emits zero in all five outputs.
+    Padding is not a terminal, reset, forced action or extra discount step.
     True termination overrides truncation. Chunk/episode boundaries bootstrap
     each seat separately and never import the next episode's advantages.
     """
@@ -54,6 +56,20 @@ def decision_gae_jax(players, values, rewards, terminated, bootstrap_values, *,
     for flags in (terminated, truncated):
         if flags.shape != (T,B) or flags.dtype != jnp.bool_:
             raise ValueError('end flags must be boolean (T,B)')
+    if valid_steps is None:
+        valid_steps = jnp.ones((T,B), dtype=bool)
+    else:
+        valid_steps = jnp.asarray(valid_steps)
+        if valid_steps.shape != (T,B) or valid_steps.dtype != jnp.bool_:
+            raise ValueError('valid_steps must be boolean (T,B)')
+    # Sanitize BEFORE arithmetic/indexing: 0 * NaN is still NaN. Invalid
+    # rows do not represent events, even if their storage contains garbage.
+    players = jnp.where(valid_steps, players, 0)
+    values = jnp.where(valid_steps, values, 0.)
+    rewards = jnp.where(valid_steps[...,None], rewards, 0.)
+    terminated = valid_steps & terminated
+    truncated = valid_steps & truncated
+    truncation_values = jnp.where(valid_steps[...,None], truncation_values, 0.)
     rows = jnp.arange(B)
     zeros = jnp.zeros((B,P), dtype=values.dtype)
     ones = jnp.ones_like(zeros)
@@ -63,7 +79,7 @@ def decision_gae_jax(players, values, rewards, terminated, bootstrap_values, *,
 
     def reverse_step(carry, transition):
         accum, discount, duration, next_value, next_adv = carry
-        player, value, reward, terminal, cut, cut_value = transition
+        player, value, reward, terminal, cut, cut_value, valid = transition
         boundary = (terminal | cut)[:, None]
         boundary_value = jnp.where(terminal[:, None], 0., cut_value)
         accum = jnp.where(boundary, 0., accum)
@@ -89,11 +105,16 @@ def decision_gae_jax(players, values, rewards, terminated, bootstrap_values, *,
             next_value.at[rows, player].set(value),
             next_adv.at[rows, player].set(advantage),
         )
-        return new_carry, (advantage, target, r, d, steps)
+        # Inactive table lanes keep every seat's carry and duration unchanged.
+        new_carry = tuple(jnp.where(valid[:,None], new, old)
+                          for new, old in zip(new_carry, carry))
+        output = tuple(jnp.where(valid, x, 0)
+                       for x in (advantage, target, r, d, steps))
+        return new_carry, output
 
     _, output = jax.lax.scan(
         reverse_step, initial,
-        (players, values, rewards, terminated, truncated, truncation_values),
+        (players, values, rewards, terminated, truncated, truncation_values, valid_steps),
         reverse=True,
     )
     return JaxAdvantageResult(*output)
