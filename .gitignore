@@ -10,3 +10,6 @@ work/
 .env
 .env.*
 !.env.example
+
+# GPU verification outputs and trajectories
+runs/

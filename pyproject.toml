@@ -11,3 +11,6 @@ dependencies = ["numpy>=1.24"]
 
 [tool.setuptools.packages.find]
 include = ["mahjong_zero*"]
+
+[tool.setuptools.package-data]
+"mahjong_zero.vendor.tanyaodojo" = ["LICENSE", "LICENSING.md", "SOURCE.json"]
