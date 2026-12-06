@@ -1,0 +1,21 @@
+{
+  "repository": "https://github.com/twu3202/TanyaoDojo",
+  "commit": "0ea35103c7cb2a17e8775b582488e13a666b4bcb",
+  "files": {
+    "obs_lean.py": {
+      "upstream_sha256": "d8c1126b57171754628677e43e70106315ce345043a05f53d11e7e2f80cb88a4",
+      "vendored_sha256": "d8c1126b57171754628677e43e70106315ce345043a05f53d11e7e2f80cb88a4",
+      "change": "none"
+    },
+    "obs_v2.py": {
+      "upstream_sha256": "1cd06aa598bb92ea785cbe1c665ede71a0dd6d2378ec762b710ce0a927197848",
+      "vendored_sha256": "3717c2d13841710c25c0d6cc2d8eba267b5dd046d00ad72a1bd8e15b1568f69b",
+      "change": "relative obs_lean import only"
+    },
+    "net_lean.py": {
+      "upstream_sha256": "3becbabc9f6d24382f910d4aa8df6c8f4d607da5344c8e250ed98b122b1fb2fb",
+      "vendored_sha256": "3becbabc9f6d24382f910d4aa8df6c8f4d607da5344c8e250ed98b122b1fb2fb",
+      "change": "none"
+    }
+  }
+}
