@@ -130,3 +130,44 @@
 新增 3 项可选 JAX 对照测试，其中随机测试涵盖 27 组 gamma/lambda/形状组合，另含手算及跨局隔离。固定 float32、rtol/atol 2e-5 对照 float64 NumPy 参考值。输入有限性和座位范围由未来采样入口验证，设备函数仅检查静态形状与类型，不声称有完整运行时数据检查。
 
 本地结果：30 项通过、12 项可选测试跳过，总计 42 项。JAX 新实现尚未执行，下一步先运行独立 verify_gae.slurm；无需重跑已通过的 MahJax 测试。
+
+
+## 2026-11-08：BC-v2 推理接口与首次验收脚本
+
+新增固定版上游观测/网络及来源许可证记录、BCPolicy、逐动作上游差分和独立单局对账验证入口、verify_bc.slurm。BC 权重匹配已登记 SHA256 后才允许反序列化；不把其附带 value 头作为 RL critic。当前仅为主机驱动推理诊断，没有 GPU 批量采样器、独立普通 critic 或训练更新。
+
+本地 47 项测试中 35 通过，12 项 GPU/JAX 测试跳过；新增 5 项 CPU BC 测试通过。尚未在 GPU 加载权重或确认 Flax 兼容性。上传、依赖检查、运行和验收范围见 BC_INFERENCE.md。固定版完整上游和权重已纳入本地 work/deploy/bc-v2-upload.zip；不是 Git 提交，也未推送远端。
+
+
+## 2026-11-08：作业 3155106，GPU GAE 通过与 BC 参考导入修复
+
+用户回传：5 项 BC 基础测试通过；3 项 JAX GAE 测试全部通过，27 组随机数值对照匹配 NumPy，设备为 RTX3090；Flax 0.10.7 已安装。设备端 GAE 独立数值验收已完成，但尚未验证真实含 padding 的采样数据管线。
+
+作业随后 FAILED 1:0，31 秒。失败发生在 verify_bc.upstream_reference 动态加载 net_lean.py 时：执行模块前未登记 sys.modules，Flax/dataclasses 解析类注解时找不到其所属模块。不是 GPU/G​​AE 错误；未进行 BC 前向或完整局验收。
+
+修复 verify_bc.py：先登记动态模块再执行；加载失败时恢复原有模块或移除不完整登记。新增 2 项 CPU 回归测试，覆盖 future 注解 dataclass/KW_ONLY 和失败恢复。7 项 BC CPU 测试通过；全套 49 项中 37 通过、12 跳过。GPU BC 验收仍待复测。用户只需覆盖 verify_bc.py 和 tests/test_bc_policy.py，原 Slurm 脚本不变，不重传权重、不重装依赖。
+
+## 2026-11-22 GPU诊断及观测兼容补丁
+
+交互作业3219661已实测：7项BC CPU、6项核验器CPU、3项GPU GAE全部通过，GAE27组随机对照通过。BC在首次观测因shanten_current_player字段缺失停止，未完成网络前向/两局对账；不存在summary导致独立核验返回1。
+
+新增版本化当前手牌向听兼容层，保留vendor/权重/奖励/动作不变。61项本地测试46通过15跳过（包括新增3项设备观测测试）。尚待GPU复测，详情BC_OBSERVATION_FIX.md；不将此补丁提前记为通过。
+
+## 2026-12-06：首次BC GPU推理及两局记账通过
+
+用户回传12:56:23启动的3299243交互作业日志：7BC+6日志核验+6观测+3GAE=22项全部通过，无跳过。两局62、75步，共137真实决策；returns_points分别[-4000,-5000,-4000,13000]、[8700,-1000,0,-7700]，残棒均0；每局3个非零支付事件。BC主入口PASS及ARTIFACT_CHECK_PASS。XLA autotuning为警告，未导致失败。此次附件未显示外层BC_SCRIPT_EXIT或完整原始summary内容；不凭此断言Slurm整体结束状态。通过范围：本次两局兼容推理、同源差分和逐步账目；非棋力/全规则/全部隐私证明。
+
+自动下一步：新增scripts/check_bc_returns.py和tests/test_bc_returns.py，将已完成真实日志的四席奖励按固定1000点缩放一次，用完整局未来支付独立求和检查lambda=1的target，再比较NumPy/JAX五字段（lambda=1/.95，零/人工非训练价值基线）。不会学习、重采样或使用BC未训练value头。CSV供人类按座位手工复算。完整collector、padding、critic未实现，不用该工具冒充训练闭环。新增5项CPU测试，全套66项51通过15设备项跳过，设备真实轨迹对照待运行。
+
+用户协作要求：每次操作默认解释做什么、为什么、如何核验、证明范围；除非用户明确要求省略。结果满足当前门槛后自动准备下一步，有疑问优先回查。
+
+## 2026-12-06：真实两局回报/优势对照验收完成
+
+用户回传REAL_TRAJECTORY_RETURNS_PASS，RETURNS_EXIT=0；GPU cuda:0，62+75=137决策；每局2次非行动席支付事件；每局4种基线/lambda组合检查；最大target误差2.6815117148970558e-06（学习单位1000点），interval_rewards最大1.9073486345888568e-07，discount/duration误差0。独立未来求和核对lambda1，lambda.95为NumPy/JAX对照；基线为零/人工值，非训练critic。完整collector和padding仍不在此通过范围。
+
+自动开发下一步：jax_advantages新增可选valid_steps，padding在运算/索引前安全替换，再逐桌保持全部carry不变、输出五字段为0。原无mask调用默认全真。新增cohort_returns：首版每桌非空真实前缀、恰在最后真实步终局的主机校验和逐桌去padding的NumPy参考。新增3CPU+2设备测试，padding刻意填NaN、越界座位和错误terminal；设备检查9固定+12随机组合。71项本地54通过17跳过，设备新实现尚未执行。包work/deploy/padding-check-20261206.zip，SHA256 236748d1033c67387afa1d36bd55a11b8c1b9100ae66fbc542b2014c8193ecc0。仅3文件，非完整采样器；不声称解决actor softmax/masks、env/RNG填充或checkpoint。
+
+
+## 2026-12-06：padding GPU 验收完成（3300129）
+
+用户回传 Slurm COMPLETED 0:0，19 秒。5 项 padding 测试通过（9 固定 + 12 随机组合）；原 GAE 3 项通过（27 随机组合）；137 个真实动作收益回归通过，最终 PADDING_ACCEPTANCE_ALL_PASS。此记录覆盖前文 padding 待验证状态。完整小局采样器新代码尚待 GPU 验收，不纳入本次已通过代码发布；仍无 trained critic 或策略更新。汇总见 ACCEPTANCE_20261206.md。
